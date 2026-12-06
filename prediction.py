@@ -10,9 +10,13 @@ from ncm import NextConceptModel
 print("CNN-LSTM + NCM Attack Prediction Started")
 
 # 1. Load trained CNN-LSTM model
-model = tf.keras.models.load_model(
-    "models/cnn_lstm_model.keras"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+model_path = os.path.join(
+    BASE_DIR, "models", "cnn_lstm_model.keras"
 )
+
+model = tf.keras.models.load_model(model_path)
 
 # 2. Load preprocessing files
 scaler = joblib.load("models/scaler.pkl")
