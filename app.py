@@ -1,175 +1,367 @@
-
 import streamlit as st
 import pandas as pd
 import plotly.express as px
 import os
+import psutil
 from prediction import predict_attack
+from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
-    page_title="Intelligent IDS",
+    page_title="Intelligent IDS - SOC",
     page_icon="🛡️",
     layout="wide"
 )
-st.title("🛡️ Intelligent Intrusion Detection System")
+# Compact SOC Dashboard Layout
+st.markdown("""
+<style>
+.block-container {
+    padding-top: 1rem;
+    padding-bottom: 0.5rem;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+}
 
-st.subheader("📊 CNN-LSTM Model Performance")
+div[data-testid="stVerticalBlock"] {
+    gap: 0.5rem;
+}
 
-col1, col2, col3, col4 = st.columns(4)
+div[data-testid="element-container"] {
+    margin-bottom: 0.2rem;
+}
 
-col1.metric("Accuracy", "99.73%")
-col2.metric("Precision", "99.73%")
-col3.metric("Recall", "99.73%")
-col4.metric("F1 Score", "99.73%")
+h1, h2, h3 {
+    margin-top: 0.3rem !important;
+    margin-bottom: 0.3rem !important;
+}
 
-performance_data = pd.DataFrame({
-    "Metric": ["Accuracy", "Precision", "Recall", "F1 Score"],
-    "Score": [99.73, 99.73, 99.73, 99.73]
-})
-
-fig = px.bar(
-    performance_data,
-    x="Metric",
-    y="Score",
-    text="Score",
-    title="CNN-LSTM Model Performance",
-    range_y=[0, 100]
+hr {
+    margin-top: 0.4rem;
+    margin-bottom: 0.4rem;
+}
+</style>
+""", unsafe_allow_html=True)
+# SOC Dashboard Auto Refresh
+st_autorefresh(
+    interval=30000,
+    key="soc_dashboard_refresh"
 )
 
-st.plotly_chart(fig, use_container_width=True)
-
-
-HISTORY_FILE = "detection_history.csv"
-
-def save_history(history):
-    if history:
-        df = pd.DataFrame(history)
-        df.to_csv(HISTORY_FILE, index=False)
-
-def load_history():
-    if os.path.exists(HISTORY_FILE):
-        return pd.read_csv(HISTORY_FILE).to_dict("records")
-    return []
-# Session state
+# Session State
 if "results" not in st.session_state:
     st.session_state.results = None
 
 if "history" not in st.session_state:
-    st.session_state.history = load_history()
+    if os.path.exists("detection_history.csv"):
+        st.session_state.history = pd.read_csv(
+            "detection_history.csv"
+        ).to_dict("records")
+    else:
+        st.session_state.history = []
 
-# Title
-st.title("🛡️ Intelligent Deep Learning-Based Intrusion Detection System")
-st.caption("Network Attack Detection Using CNN-LSTM and Next Concept Model")
+# Dark SOC Theme
+st.markdown("""
+<style>
+.stApp {
+    background-color: #111827;
+    color: white;
+}
+[data-testid="stSidebar"] {[data-testid="stMetric"] {
+    background-color: #263449 !important;
+    padding: 22px !important;
+    border-radius: 14px !important;
+    border: 1px solid #38bdf8 !important;
+    min-height: 120px;
+}
 
-# Sidebar
-st.sidebar.title("Navigation")
-page = st.sidebar.radio(
-    "Select Page",
-    ["Dashboard", "Attack Detection", "About Project"]
+[data-testid="stMetricLabel"] {
+    color: #ffffff !important;
+    font-size: 17px !important;
+    font-weight: 600 !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #38bdf8 !important;
+    font-size: 35px !important;
+    font-weight: bold !important;
+}
+    background-color: #1e293b;
+}
+[data-testid="stMetric"] {
+    background: #263449;
+    padding: 18px;
+    border-radius: 12px;
+    border: 1px solid #475569;
+}
+h1, h2, h3 {
+    color: #38bdf8 !important;
+}
+.stButton > button {
+    background-color: #f97316;
+    color: white;
+    border-radius: 8px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+# Header
+st.markdown("# 🛡️ INTELLIGENT IDS")
+st.caption("SECURITY OPERATIONS CENTER | CNN-LSTM + NEXT CONCEPT MODEL")
+st.divider()
+
+# Current Results
+results = st.session_state.results or []
+
+total = len(results)
+known = sum(x["status"] == "Known Attack Detected" for x in results)
+normal = sum(x["status"] == "Normal Traffic" for x in results)
+unknown = sum(x["status"] == "Unknown / Suspicious" for x in results)
+blocked = sum("Blocked (Simulated)" in x["action"] for x in results)
+
+# Top Metrics
+st.subheader("🔍 Security Monitoring")
+
+
+c1, c2, c3, c4 = st.columns(4)
+
+cards = [
+    ("TOTAL RECORDS", total, "#38bdf8"),
+    ("KNOWN ATTACKS", known, "#ef4444"),
+    ("NORMAL TRAFFIC", normal, "#22c55e"),
+    ("UNKNOWN TRAFFIC", unknown, "#f59e0b")
+]
+
+for col, (label, value, color) in zip(
+    [c1, c2, c3, c4], cards
+):
+    with col:
+        st.markdown(
+            f"""
+            <div style="
+                background:#263449;
+                border:1px solid {color};
+                border-radius:14px;
+                padding:22px;
+                min-height:120px;
+                text-align:center;
+            ">
+                <div style="
+                    color:#ffffff;
+                    font-size:15px;
+                    font-weight:bold;
+                ">{label}</div>
+                <div style="
+                    color:{color};
+                    font-size:38px;
+                    font-weight:bold;
+                    margin-top:12px;
+                ">{value}</div>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+
+# Security Events and System Health
+st.divider()
+left, middle, right = st.columns([1, 1, 1])
+
+
+with left:
+    st.markdown(
+        f"""
+        <div style="
+            background:#263449;
+            border:2px solid #ef4444;
+            border-radius:14px;
+            padding:22px;
+            min-height:130px;
+            text-align:center;
+        ">
+            <div style="color:white;font-size:18px;font-weight:bold;">
+                🚨 THREAT DETECTION
+            </div>
+            <div style="color:#ff5555;font-size:42px;font-weight:bold;margin-top:12px;">
+                {known + unknown}
+            </div>
+            <div style="color:white;font-size:14px;">
+                Detected Attacks
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+with middle:
+    st.markdown(
+        f"""
+        <div style="
+            background:#263449;
+            border:2px solid #22c55e;
+            border-radius:14px;
+            padding:22px;
+            min-height:130px;
+            text-align:center;
+        ">
+            <div style="color:white;font-size:18px;font-weight:bold;">
+                🛡️ THREAT RESPONSE
+            </div>
+            <div style="color:#22e68a;font-size:42px;font-weight:bold;margin-top:12px;">
+                {blocked}
+            </div>
+            <div style="color:white;font-size:14px;">
+                Blocked (Simulated)
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+
+with right:
+    st.subheader("⚙️ System Components")
+    st.write("CNN-LSTM: Integrated")
+    st.write("NCM: Integrated")
+    st.write("Detection: Ready")
+
+# Compact System Monitoring
+st.divider()
+
+left_col, right_col = st.columns([2, 1])
+
+with left_col:
+
+    st.subheader("🖥️ System Health Monitoring")
+
+    cpu_usage = psutil.cpu_percent(interval=1)
+    memory_usage = psutil.virtual_memory().percent
+    disk_usage = psutil.disk_usage('/').percent
+
+    col1, col2, col3 = st.columns(3)
+
+with col1:
+    st.markdown(f"""
+    <div style="background:#172554;padding:12px;border-radius:12px;text-align:center;">
+        <h4 style="color:#93c5fd;">CPU Usage</h4>
+        <h2 style="color:white;">{cpu_usage}%</h2>
+    </div>
+    """, unsafe_allow_html=True)
+
+with col2:
+    st.markdown(f"""
+    <div style="background:#172554;padding:12px;border-radius:12px;text-align:center;">
+        <h4 style="color:#93c5fd;">Memory Usage</h4>
+        <h2 style="color:white;">{memory_usage}%</h2>
+    </div>
+    """, unsafe_allow_html=True)
+
+with col3:
+    st.markdown(f"""
+    <div style="background:#172554;padding:12px;border-radius:12px;text-align:center;">
+        <h4 style="color:#93c5fd;">Disk Usage</h4>
+        <h2 style="color:white;">{disk_usage}%</h2>
+    </div>
+    """, unsafe_allow_html=True)
+
+with right_col:
+
+    st.subheader("🛡️ IDS Model Status")
+
+    model_path = "models/cnn_lstm_model.keras"
+
+    if os.path.exists(model_path):
+        st.success("🟢 IDS Model ACTIVE")
+    else:
+        st.error("🔴 IDS Model INACTIVE")
+
+    st.markdown(
+    "<h5 style='color:#93c5fd;'>🚨 Security Alert Center</h5>",
+    unsafe_allow_html=True
 )
 
-# Dashboard
-if page == "Dashboard":
+    if st.session_state.history:
 
-    st.header("Network Security Dashboard")
+        alert_df = pd.DataFrame(st.session_state.history)
 
-    log_file = "network_logs.csv"
+        attack_alerts = alert_df[
+            alert_df["Status"] != "Normal Traffic"
+        ]
 
-    if os.path.exists(log_file):
-        logs = pd.read_csv(log_file)
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.metric("Captured Network Records", len(logs))
-
-        with col2:
-            st.metric("Network Log Status", "Available")
-
-        st.subheader("Recent Network Logs")
-        st.dataframe(logs.tail(10), use_container_width=True)
-
-    else:
-        st.warning("Network logs are not available.")
-
-    if st.session_state.results is not None:
-
-        results_df = pd.DataFrame(st.session_state.results)
-
-        st.divider()
-        st.subheader("Detection Summary")
-
-        known = sum(
-            1 for x in st.session_state.results
-            if x["status"] == "Known Attack Detected"
-        )
-
-        normal = sum(
-            1 for x in st.session_state.results
-            if x["status"] == "Normal Traffic"
-        )
-
-        unknown = sum(
-            1 for x in st.session_state.results
-            if x["status"] == "Unknown / Suspicious"
-        )
-
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric("Known Attacks", known)
-        c2.metric("Normal Traffic", normal)
-        c3.metric("Unknown Traffic", unknown)
-
-        chart_data = pd.DataFrame({
-            "Traffic Type": ["Known Attacks", "Normal Traffic", "Unknown"],
-            "Count": [known, normal, unknown]
-        })
-
-        st.subheader("Normal vs Attack Traffic")
-        fig = px.bar(
-            chart_data,
-            x="Traffic Type",
-            y="Count",
-            color="Traffic Type",
-            title="Traffic Detection Results"
-        )
-        st.plotly_chart(fig, use_container_width=True)
-
-        if known > 0 or unknown > 0:
-            st.error("🚨 Security Alert: Suspicious network activity detected!")
-        else:
-            st.success("✅ No suspicious network activity detected.")
-
-        if "prediction" in results_df.columns:
-            attack_counts = results_df[
-                results_df["prediction"].str.upper() != "BENIGN"
-            ]["prediction"].value_counts()
-
-            if not attack_counts.empty:
-                st.subheader("Attack Type Distribution")
-                fig2 = px.pie(
-                    values=attack_counts.values,
-                    names=attack_counts.index,
-                    title="Detected Attack Types"
-                )
-                st.plotly_chart(fig2, use_container_width=True)
-
-        if "confidence" in results_df.columns:
-            st.subheader("Prediction Confidence")
-            fig3 = px.bar(
-                results_df.reset_index(),
-                x="index",
-                y="confidence",
-                title="Prediction Confidence (%)"
+        if not attack_alerts.empty:
+            st.error(
+                f"{len(attack_alerts)} Security Incident(s) Detected!"
             )
-            st.plotly_chart(fig3, use_container_width=True)
+        else:
+            st.success("No Active Security Alerts")
 
     else:
-        st.info("Upload a CSV file in Attack Detection page to view results.")
+        st.info("No alerts available.")
+# Attack Severity Classification
+def get_severity(attack_type, status):
 
-# Attack Detection
-elif page == "Attack Detection":
+    attack = str(attack_type).lower()
 
-    st.header("Network Attack Detection")
+    if status == "Normal Traffic":
+        return "Low"
+
+    elif any(x in attack for x in [
+        "ddos", "dos", "bot", "infiltration"
+    ]):
+        return "Critical"
+
+    elif any(x in attack for x in [
+        "brute", "portscan", "web attack"
+    ]):
+        return "High"
+
+    else:
+        return "Medium"
+# Recent Incidents
+st.divider()
+st.subheader("🚨 Recent Security Incidents")
+
+if st.session_state.history:
+
+    history_df = pd.DataFrame(st.session_state.history)
+
+    incident_df = history_df[
+        history_df["Status"] != "Normal Traffic"
+    ]
+
+    incident_df["Severity"] = incident_df.apply(
+        lambda row: get_severity(
+            row["Attack Type"],
+            row["Status"]
+        ),
+        axis=1
+    )
+
+    if not incident_df.empty:
+
+        display_df = incident_df[
+            ["Time", "Attack Type", "Confidence",
+             "Severity", "Status", "Action"]
+        ]
+
+        st.dataframe(
+            display_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.success("No suspicious incidents detected.")
+
+else:
+    st.info("No security incidents available.")
+
+# Compact Network Traffic Analysis
+st.divider()
+
+upload_col, report_col = st.columns([1, 1])
+
+with upload_col:
+
+    st.subheader("📁 Network Traffic Analysis")
 
     uploaded_file = st.file_uploader(
         "Upload Network CSV File",
@@ -177,23 +369,23 @@ elif page == "Attack Detection":
     )
 
     if uploaded_file is not None:
-
         try:
             input_data = pd.read_csv(uploaded_file)
 
-            st.success("CSV file uploaded successfully!")
             st.write("Uploaded Data Preview")
-            st.dataframe(input_data.head(), use_container_width=True)
+            st.dataframe(
+                input_data.head(3),
+                use_container_width=True,
+                height=120
+            )
 
-            if st.button("Detect Network Attacks"):
-
+            if st.button("🚀 Detect Network Attacks"):
                 with st.spinner("Analyzing network traffic..."):
 
-                    results = predict_attack(input_data)
+                    new_results = predict_attack(input_data)
+                    st.session_state.results = new_results
 
-                    st.session_state.results = results
-
-                    for item in results:
+                    for item in new_results:
                         st.session_state.history.append({
                             "Time": str(pd.Timestamp.now()),
                             "Attack Type": item["prediction"],
@@ -201,98 +393,39 @@ elif page == "Attack Detection":
                             "Status": item["status"],
                             "Action": item["action"]
                         })
-                    save_history(st.session_state.history)
+
+                    pd.DataFrame(
+                        st.session_state.history
+                    ).to_csv("detection_history.csv", index=False)
 
                 st.success("Detection Completed Successfully!")
-
-                results_df = pd.DataFrame(results)
-
-                st.subheader("Detection Results")
-                st.dataframe(results_df, use_container_width=True)
-
-                known = sum(
-                    1 for x in results
-                    if x["status"] == "Known Attack Detected"
-                )
-
-                normal = sum(
-                    1 for x in results
-                    if x["status"] == "Normal Traffic"
-                )
-
-                unknown = sum(
-                    1 for x in results
-                    if x["status"] == "Unknown / Suspicious"
-                )
-
-                c1, c2, c3 = st.columns(3)
-
-                c1.metric("Known Attacks", known)
-                c2.metric("Normal Traffic", normal)
-                c3.metric("Unknown Traffic", unknown)
-
-                if known > 0 or unknown > 0:
-                    st.error(
-                        "🚨 Security Alert: Suspicious network activity detected!"
-                    )
-                else:
-                    st.success("✅ Normal traffic detected.")
+                st.rerun()
 
         except Exception as e:
-            st.error(f"Prediction Error: {e}")
+            st.error(f"Detection Error: {e}")
 
-    st.divider()
-    st.subheader("Detection History")
+with report_col:
+
+    st.subheader("📋 Incident Reports")
 
     if st.session_state.history:
 
         history_df = pd.DataFrame(st.session_state.history)
 
-        st.dataframe(history_df, use_container_width=True)
+        st.dataframe(
+            history_df.tail(5),
+            use_container_width=True,
+            height=220
+        )
 
-        csv = history_df.to_csv(index=False).encode("utf-8")
+        report = history_df.to_csv(index=False).encode("utf-8")
 
         st.download_button(
-            label="Download Detection Report",
-            data=csv,
-            file_name="IDS_Detection_Report.csv",
+            "⬇️ Download Incident Report",
+            data=report,
+            file_name="IDS_Incident_Report.csv",
             mime="text/csv"
         )
 
     else:
         st.info("No detection history available.")
-
-# About Project
-elif page == "About Project":
-
-    st.header("About the Project")
-
-    st.write("""
-    This project develops an intelligent Intrusion Detection System
-    using deep learning techniques to identify network attacks.
-
-    **Dataset:** CIC-IDS2017
-
-    **Deep Learning Model:** CNN-LSTM
-
-    **Additional Component:** Next Concept Model prototype
-
-    **Main Features:**
-    - Network traffic analysis
-    - Known attack detection
-    - Suspicious or unknown pattern flagging
-    - Prediction confidence
-    - Security alerts
-    - Detection history and report download
-    """)
-
-    st.info(
-        "The current unknown-pattern detection is a confidence-based prototype. "
-        "Alerts indicate suspicious traffic for further investigation; "
-        "the system does not automatically block network traffic."
-    )
-
-
-        
-
-
